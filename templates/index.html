@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Web Crawler</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
+  </head>
+  <body>
+    <main class="page">
+      <header class="hero">
+        <div class="hero-text">
+          <h1>Web Crawler</h1>
+          <p class="subtitle">
+            Crawl a seed URL, follow same-domain links within a safe page limit, and
+            store the results locally as JSON.
+          </p>
+        </div>
+        <form class="crawl-form" method="post" action="/crawl">
+          <div class="input-group">
+            <label for="url">Target URL</label>
+            <input
+              id="url"
+              name="url"
+              type="url"
+              required
+              placeholder="https://example.com"
+              value="{{ form_values.url }}"
+            />
+          </div>
+          <div class="input-group">
+            <label for="max_pages">Max pages (1-{{ max_allowed_pages }})</label>
+            <input
+              id="max_pages"
+              name="max_pages"
+              type="number"
+              min="1"
+              max="{{ max_allowed_pages }}"
+              value="{{ form_values.max_pages }}"
+            />
+          </div>
+          <div class="checkbox-row">
+            <input
+              id="insecure"
+              name="insecure"
+              type="checkbox"
+              value="1"
+              {% if form_values.insecure %}checked{% endif %}
+            />
+            <label class="checkbox-label" for="insecure">Ignore SSL certificate errors</label>
+          </div>
+          <button type="submit">Run crawl</button>
+          <p class="form-hint">Results are saved under the local <strong>data/</strong> folder.</p>
+        </form>
+      </header>
+
+      {% if error %}
+      <section class="notice error">{{ error }}</section>
+      {% endif %}
+
+      {% if result %}
+      <section class="notice info">
+        <div>
+          <strong>robots.txt:</strong> {{ result.robots_note }}
+        </div>
+        <div>
+          <strong>SSL verification:</strong> {{ "on" if result.ssl_verify else "off" }}
+        </div>
+        <div>
+          <strong>Saved:</strong> {{ result.output_path }}
+        </div>
+      </section>
+
+      <section class="stats">
+        <div class="stat">
+          <span class="stat-label">Pages crawled</span>
+          <span class="stat-value">{{ result.pages | length }}</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Blocked URLs</span>
+          <span class="stat-value">{{ result.blocked_urls | length }}</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Errors</span>
+          <span class="stat-value">{{ result.errors | length }}</span>
+        </div>
+      </section>
+
+      <section class="cards">
+        {% for page in result.pages %}
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h3>{{ page.title or "Untitled page" }}</h3>
+              <p class="url">{{ page.url }}</p>
+            </div>
+            <span class="badge">{{ page.status_code }}</span>
+          </div>
+          {% if page.meta_description %}
+          <p class="meta">{{ page.meta_description }}</p>
+          {% endif %}
+          <div class="meta-grid">
+            <span>Headings: {{ page.headings | length }}</span>
+            <span>Links: {{ page.links | length }}</span>
+            <span>Words: {{ page.word_count }}</span>
+            <span>Type: {{ page.content_type }}</span>
+          </div>
+          <p class="sample">{{ page.text_sample }}</p>
+
+          {% if page.headings %}
+          <div class="list-block">
+            <h4>Top headings</h4>
+            <ul>
+              {% for heading in page.headings[:5] %}
+              <li><span class="tag">{{ heading.tag }}</span> {{ heading.text }}</li>
+              {% endfor %}
+            </ul>
+          </div>
+          {% endif %}
+
+          {% if page.links %}
+          <div class="list-block">
+            <h4>Sample links</h4>
+            <ul>
+              {% for link in page.links[:5] %}
+              <li>
+                <a href="{{ link.href }}" target="_blank" rel="noopener">
+                  {{ link.text or link.href }}
+                </a>
+              </li>
+              {% endfor %}
+            </ul>
+          </div>
+          {% endif %}
+        </article>
+        {% endfor %}
+      </section>
+
+      {% if result.blocked_urls %}
+      <section class="list-block warning">
+        <h4>Blocked by robots.txt</h4>
+        <ul>
+          {% for blocked in result.blocked_urls %}
+          <li>{{ blocked }}</li>
+          {% endfor %}
+        </ul>
+      </section>
+      {% endif %}
+
+      {% if result.errors %}
+      <section class="list-block warning">
+        <h4>Fetch errors</h4>
+        <ul>
+          {% for error_item in result.errors %}
+          <li>{{ error_item.url }} - {{ error_item.error }}</li>
+          {% endfor %}
+        </ul>
+      </section>
+      {% endif %}
+      {% endif %}
+    </main>
+    <div id="loader" class="loader hidden" role="status" aria-live="polite">
+      <div class="loader-card">
+        <span class="spinner" aria-hidden="true"></span>
+        <div>
+          <strong>Crawling...</strong>
+          <p>Fetching pages and respecting robots.txt.</p>
+        </div>
+      </div>
+    </div>
+    <script>
+      const form = document.querySelector(".crawl-form");
+      const loader = document.getElementById("loader");
+      if (form && loader) {
+        form.addEventListener("submit", () => {
+          loader.classList.remove("hidden");
+          const button = form.querySelector("button");
+          if (button) {
+            button.disabled = true;
+            button.textContent = "Crawling...";
+          }
+        });
+      }
+    </script>
+  </body>
+</html>
